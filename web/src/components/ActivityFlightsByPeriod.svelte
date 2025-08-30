@@ -36,11 +36,11 @@
     </div>
     </div>
       {#if selectedTab === 0}
-          <FlightsByPeriod period="day"/>
+          <FlightsByPeriod type="flights" period="day"/>
       {:else if selectedTab === 1}
-          <FlightsByPeriod period="month"/>
+          <FlightsByPeriod type="flights" period="month"/>
       {:else if selectedTab === 2}
-          <FlightsByPeriod period="year"/>
+          <FlightsByPeriod type="flights" period="year"/>
       {/if}
   </div>
 
