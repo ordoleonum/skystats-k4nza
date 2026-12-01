@@ -5,24 +5,27 @@
   // SkyStats logs them once a minute (core/k4nza-firsts.go); the feeder's home
   // page shows today's.
   //
-  // Compact: each day is one summary line ("Today · 1 record, 4 firsts"),
-  // today open; inside a day the best of each kind shows and the rest fold
-  // under "Show 3 more", as on the feeder's card.
+  // One day at a time, so the card stays the same size however long the
+  // history gets: arrows step to the next earlier / later day that has
+  // events (empty days are skipped). Inside the day the best of each kind
+  // shows and the rest fold under "Show 3 more", as on the feeder's card.
+  // Days are fetched a page at a time; the later ones are always already
+  // loaded because stepping starts at the newest.
   import { onMount, onDestroy } from 'svelte';
   import { units } from '../stores/units';
   import { fromNm, distanceLabel } from '../lib/units';
   import { searchFor } from '../lib/search.js';
 
-  const PAGE = 7; // days with events per page
+  const PAGE = 7; // days with events per fetch
 
-  let days = [];
+  let days = []; // loaded days with events, newest first
   let today = '';
   let more = false;
   let loading = true;
   let loadingOlder = false;
   let error = null;
   let timer = null;
-  let openDays = {}; // date -> true (today starts open)
+  let shown = ''; // date being shown ('' = the newest)
   let openKinds = {}; // date|kind -> true
 
   async function fetchDays(before) {
@@ -31,11 +34,10 @@
     return res.json();
   }
 
-  // the newest page; older pages already loaded stay below it
+  // the newest page; older pages already loaded stay after it
   async function load() {
     try {
       const d = await fetchDays('');
-      if (!today) openDays[d.today] = true;
       today = d.today;
       const oldest = (d.days[d.days.length - 1] || {}).date || '';
       const older = days.filter((x) => x.date < oldest);
@@ -50,15 +52,34 @@
   }
 
   async function loadOlder() {
-    if (!days.length) return;
+    if (!days.length || loadingOlder) return false;
     loadingOlder = true;
+    let got = false;
     try {
       const d = await fetchDays(days[days.length - 1].date);
       days = [...days, ...d.days];
       more = d.more;
-    } catch (e) { /* keep what's shown */ }
+      got = d.days.length > 0;
+    } catch (e) { /* stay on this day */ }
     loadingOlder = false;
+    return got;
   }
+
+  $: idx = Math.max(0, shown ? days.findIndex((d) => d.date === shown) : 0);
+  $: day = days[idx];
+  $: hasOlder = idx < days.length - 1 || more;
+  $: hasNewer = idx > 0;
+
+  async function older() {
+    const from = day.date; // the day the tap was made on
+    if (idx >= days.length - 1 && !(more && (await loadOlder()))) return;
+    if (day.date !== from) return; // moved meanwhile
+    shown = days[idx + 1].date;
+  }
+  function newer() {
+    if (idx > 0) shown = idx === 1 ? '' : days[idx - 1].date;
+  }
+  function newest() { shown = ''; }
 
   onMount(() => {
     load();
@@ -162,7 +183,6 @@
     const a = e.aircraft;
     if (a && a.hex) searchFor(a.registration || a.hex.toUpperCase());
   }
-  function toggleDay(date) { openDays[date] = !openDays[date]; }
   function toggleKind(key) { openKinds[key] = !openKinds[key]; }
 </script>
 
@@ -180,16 +200,29 @@
       countries seen for the first time show up here once your station has a week of history; round numbers of
       different aircraft show up from the start.</p>
   {:else}
-    <ul class="ne-days">
-      {#each days as d (d.date)}
-        {@const isOpen = !!openDays[d.date]}
-        <li>
-          <button type="button" class="ne-day" aria-expanded={isOpen} on:click={() => toggleDay(d.date)}>
-            <span class="ne-day-name">{dayTitle(d.date)}</span>
-            <span class="ne-day-sum">{summary(d.events)}</span>
-            <span class="ne-chev" class:ne-chev-open={isOpen} aria-hidden="true"></span>
-          </button>
-          {#if isOpen}
+    {@const d = day}
+    <div class="ne-nav">
+      <button type="button" class="ne-step" on:click={older} disabled={!hasOlder || loadingOlder}
+        aria-label="Earlier day with events" title="Earlier day with events">
+        <span class="ne-chev ne-chev-left" aria-hidden="true"></span>
+      </button>
+      <div class="ne-nav-day" aria-live="polite">
+        <span class="ne-day-name">{dayTitle(d.date)}{dayTitle(d.date) !== shortDay(d.date) ? ` · ${shortDay(d.date)}` : ''}</span>
+        <span class="ne-day-sum">{loadingOlder ? 'Loading…' : summary(d.events)}</span>
+      </div>
+      <button type="button" class="ne-step" on:click={newer} disabled={!hasNewer}
+        aria-label="Later day with events" title="Later day with events">
+        <span class="ne-chev ne-chev-right" aria-hidden="true"></span>
+      </button>
+    </div>
+    {#if hasNewer}
+      <div class="ne-back">
+        <button type="button" class="ne-more-btn" on:click={newest}>
+          {days[0].date === today ? 'Back to today' : 'Back to the newest day'}
+        </button>
+      </div>
+    {/if}
+    {#key d.date}
             <ul class="ne-list">
               {#each groups(d.events) as g}
                 {@const key = d.date + '|' + g.kind}
@@ -220,33 +253,29 @@
                 {/if}
               {/each}
             </ul>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-    {#if more}
-      <button type="button" class="btn btn-sm btn-ghost mt-2" on:click={loadOlder} disabled={loadingOlder}>
-        {loadingOlder ? 'Loading…' : 'Show older days'}
-      </button>
-    {/if}
+    {/key}
   {/if}
 </section>
 
 <style>
   .ne { margin-top: 2.5rem; }
-  .ne-days { list-style: none; margin: 10px 0 0; padding: 0; }
-  .ne-days > li { border-top: 1px solid var(--dl-line-2); }
-  .ne-days > li:first-child { border-top: 0; }
-  .ne-day { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 0; border: 0; background: none;
-    color: inherit; font: inherit; text-align: left; cursor: pointer; }
-  .ne-day-name { font-weight: 700; min-width: 7.5rem; }
-  .ne-day-sum { flex: 1; font-size: 13px; color: var(--dl-muted); }
-  .ne-day:hover .ne-day-name { color: rgb(var(--dl-accent-rgb)); }
-  .ne-chev { width: 8px; height: 8px; border-right: 2px solid var(--dl-muted); border-bottom: 2px solid var(--dl-muted);
-    transform: translateY(-2px) rotate(45deg); transition: transform 0.15s; flex: none; margin-right: 4px; }
+  .ne-nav { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 8px; border-radius: 16px;
+    background: var(--dl-surface-2); border: 1px solid var(--dl-line-2); }
+  .ne-step { width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--dl-line); border-radius: 999px; background: var(--dl-surface); color: inherit; cursor: pointer; }
+  .ne-step:hover:not(:disabled) { border-color: rgb(var(--dl-accent-rgb)); color: rgb(var(--dl-accent-rgb)); }
+  .ne-step:disabled { opacity: 0.35; cursor: default; }
+  .ne-nav-day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .ne-day-name { font-weight: 700; }
+  .ne-day-sum { font-size: 13px; color: var(--dl-muted); }
+  .ne-back { text-align: right; margin: 4px 4px 0; }
+  .ne-chev { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+    transform: translateY(-2px) rotate(45deg); transition: transform 0.15s; flex: none; }
   .ne-chev-open { transform: translateY(2px) rotate(-135deg); }
-  .ne-chev-sm { width: 6px; height: 6px; border-color: currentColor; display: inline-block; margin-left: 6px; }
-  .ne-list { list-style: none; margin: 0 0 10px; padding: 0; }
+  .ne-chev-left { transform: translateX(2px) rotate(135deg); }
+  .ne-chev-right { transform: translateX(-2px) rotate(-45deg); }
+  .ne-chev-sm { width: 6px; height: 6px; display: inline-block; margin-left: 6px; }
+  .ne-list { list-style: none; margin: 12px 0 0; padding: 0; }
   .ne-row { width: 100%; display: grid; grid-template-columns: 116px minmax(0, 1fr) auto; gap: 12px; align-items: center;
     padding: 9px 0; border: 0; border-top: 1px solid var(--dl-line-2); background: none; color: inherit; text-align: left;
     font: inherit; cursor: default; }
@@ -268,10 +297,6 @@
     font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; }
   .ne-more-btn:hover { text-decoration: underline; }
   @media (max-width: 640px) {
-    .ne-day { flex-wrap: wrap; gap: 2px 10px; }
-    .ne-day-name { min-width: 0; }
-    .ne-day-sum { flex-basis: 100%; order: 3; }
-    .ne-chev { margin-left: auto; }
     .ne-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
     .ne-tag { grid-column: 1 / -1; }
     .ne-more { padding-left: 0; }
