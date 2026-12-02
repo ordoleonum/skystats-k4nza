@@ -27,7 +27,19 @@
 
   function setActiveTab(tabName) {
     activeTab = tabName;
+    menuOpen = false;
     window.scrollTo({ top: 0 });
+  }
+
+  // narrow windows: the sections sit behind a menu button, like the feeder's top bar
+  let menuOpen = false;
+  let headerEl;
+  function closeMenuOutside(e) {
+    // composedPath: the icon swaps on open, so e.target may already be detached
+    if (menuOpen && headerEl && !e.composedPath().includes(headerEl)) menuOpen = false;
+  }
+  function closeMenuKey(e) {
+    if (menuOpen && e.key === 'Escape') menuOpen = false;
   }
 
   // the SkyStats title: back to the first tab, top of the page, no ?q= / ?group= left
@@ -62,9 +74,17 @@
   $: tagline = 'k4nza build' + (release ? ' -' + release : '');
 </script>
 
-<header class="dl-header">
+<svelte:window on:click={closeMenuOutside} on:keydown={closeMenuKey} />
+
+<header class="dl-header" class:dl-menu-open={menuOpen} bind:this={headerEl}>
   <div class="dl-header-in">
     <div class="dl-brand">
+      <button type="button" class="dl-btn dl-icon-btn dl-menu-btn" on:click={() => (menuOpen = !menuOpen)}
+        aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} aria-controls="dl-nav" title="Sections">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          {#if menuOpen}<path d="M6 6l12 12M18 6L6 18"></path>{:else}<path d="M4 7h16M4 12h16M4 17h16"></path>{/if}
+        </svg>
+      </button>
       <a class="dl-btn dl-back" href={feederBase()} on:click={backToFeeder} title="Back to the feeder" aria-label="Back to the feeder">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg><span>Feeder</span>
       </a>
@@ -74,7 +94,7 @@
       </a>
     </div>
     <div class="dl-header-tools">
-      <nav aria-label="SkyStats sections" class="dl-nav">
+      <nav aria-label="SkyStats sections" class="dl-nav" id="dl-nav">
         {#each tabs as tab}
           <button type="button" class="dl-tab" aria-current={activeTab === tab.name ? 'page' : undefined}
             on:click={() => tab.name === 'search' ? openSearch() : setActiveTab(tab.name)}>
@@ -148,13 +168,33 @@
     .dl-header-btns { grid-column: 3; justify-self: end; }
   }
 
-  /* phones: the sections scroll sideways under the title */
+  /* -43: narrower windows (same width as the feeder's switch): the sections
+     move behind a menu button at the left; it drops down a list under the header */
+  .dl-header { position: relative; z-index: 40; }
+  .dl-menu-btn { display: none; flex: none; border: 0; background: transparent; }
+  @media (max-width: 999.98px) {
+    .dl-header-in { padding: 10px 16px; flex-wrap: nowrap; }
+    .dl-brand { flex: 1 1 0; gap: 8px; }
+    .dl-menu-btn { display: inline-flex; }
+    .dl-header-tools { flex: none; }
+    .dl-nav {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      flex-direction: column;
+      flex-wrap: nowrap;
+      gap: 2px;
+      padding: 8px 16px 12px;
+      background: var(--dl-surface);
+      border-bottom: 1px solid var(--dl-line);
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.12);
+    }
+    .dl-menu-open .dl-nav { display: flex; }
+    .dl-nav .dl-tab { justify-content: flex-start; width: 100%; }
+  }
   @media (max-width: 760px) {
-    .dl-header-in { padding: 10px 16px; }
-    .dl-header-tools { display: contents; }
-    .dl-brand { flex: 1 1 0; }
-    .dl-nav { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0; }
-    .dl-nav::-webkit-scrollbar { display: none; }
     .dl-main { padding: 24px 16px 32px; }
   }
   @media (max-width: 420px) {
