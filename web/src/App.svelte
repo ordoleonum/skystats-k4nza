@@ -131,6 +131,23 @@
     padding: 36px 24px 40px;
   }
 
+  /* -42: like the feeder's top bar - full width, the title at the left edge,
+     the sections in the middle of the window, the buttons at the right edge.
+     The side columns are equal unless the title needs more room; then the
+     sections move right just enough, and the title is never cut. */
+  @media (min-width: 1000px) {
+    .dl-header-in {
+      max-width: none;
+      padding: 10px 16px;
+      display: grid;
+      grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+    }
+    .dl-header-tools { display: contents; }
+    .dl-brand { grid-column: 1; justify-self: start; }
+    .dl-nav { grid-column: 2; flex-wrap: nowrap; }
+    .dl-header-btns { grid-column: 3; justify-self: end; }
+  }
+
   /* phones: the sections scroll sideways under the title */
   @media (max-width: 760px) {
     .dl-header-in { padding: 10px 16px; }
