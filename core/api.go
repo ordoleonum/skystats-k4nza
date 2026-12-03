@@ -141,10 +141,6 @@ func (s *APIServer) registerRoutes(r *gin.Engine) {
 			// reception charts (stats-reception.go)
 			stats.GET("/reception/range/:period", s.getReceptionRange)
 			stats.GET("/reception/signal/:period", s.getReceptionSignal)
-
-			// Depracacted
-			stats.GET("/seen/flights", s.getFlightsSeenMetrics)
-			stats.GET("/seen/aircraft", s.getAircraftSeenMetrics)
 		}
 
 		settings := api.Group("/settings")
@@ -183,64 +179,6 @@ func (s *APIServer) registerRoutes(r *gin.Engine) {
 	// Serve static files
 	r.Static("/static", "../web")
 	r.StaticFile("/", "../web/index.html")
-}
-func (s *APIServer) getFlightsSeenMetrics(c *gin.Context) {
-	stats := gin.H{}
-
-	tz := s.getTimezone(c)
-
-	// Total flights count (includes days removed by the history limit)
-	if totalFlights, _, _, err := s.allTimeTotalsCached(); err == nil {
-		stats["total_flights"] = totalFlights
-	}
-
-	// Today's flights count
-	var todayFlights int
-	err := s.pg.db.QueryRow(context.Background(),
-		"SELECT COUNT(*) FROM aircraft_data WHERE first_seen >= DATE_TRUNC('day', NOW(), $1)", tz).Scan(&todayFlights)
-	if err == nil {
-		stats["today_flights"] = todayFlights
-	}
-
-	// Past hour flights count
-	var hourFlights int
-	err = s.pg.db.QueryRow(context.Background(),
-		"SELECT COUNT(*) FROM aircraft_data WHERE first_seen >= NOW() - INTERVAL '1 hour'").Scan(&hourFlights)
-	if err == nil {
-		stats["hour_flights"] = hourFlights
-	}
-
-	c.JSON(http.StatusOK, stats)
-
-}
-
-func (s *APIServer) getAircraftSeenMetrics(c *gin.Context) {
-	stats := gin.H{}
-
-	tz := s.getTimezone(c)
-
-	// Total aircraft count (includes days removed by the history limit)
-	if _, totalAircraft, _, err := s.allTimeTotalsCached(); err == nil {
-		stats["total_aircraft"] = totalAircraft
-	}
-
-	// Today's aircraft count
-	var todayAircraft int
-	err := s.pg.db.QueryRow(context.Background(),
-		"SELECT COUNT(DISTINCT hex) FROM aircraft_data WHERE first_seen >= DATE_TRUNC('day', NOW(), $1)", tz).Scan(&todayAircraft)
-	if err == nil {
-		stats["today_aircraft"] = todayAircraft
-	}
-
-	// Past hour aircraft count
-	var hourAircraft int
-	err = s.pg.db.QueryRow(context.Background(),
-		"SELECT COUNT(DISTINCT hex) FROM aircraft_data WHERE first_seen >= NOW() - INTERVAL '1 hour'").Scan(&hourAircraft)
-	if err == nil {
-		stats["hour_aircraft"] = hourAircraft
-	}
-
-	c.JSON(http.StatusOK, stats)
 }
 
 func (s *APIServer) getRouteMetrics(c *gin.Context) {
