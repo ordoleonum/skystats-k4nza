@@ -595,9 +595,9 @@ func TestRouteForCallsign(t *testing.T) {
 	}
 }
 
-// "Today" is the viewer's local day. It used to compare with the database's UTC
-// date, so in the Americas it read 0 every evening (after 00:00 UTC) while
-// "past hour" showed traffic. One of these zones is always on a different date
+// "Today" is the local day (here on the feeder's home summary). It used to
+// compare with the database's UTC date, so in the Americas it read 0 every
+// evening (after 00:00 UTC). One of these zones is always on a different date
 // from UTC, whatever time the test runs.
 func TestTodayCountsUseTheLocalDay(t *testing.T) {
 	pg := testPG(t)
@@ -611,13 +611,11 @@ func TestTodayCountsUseTheLocalDay(t *testing.T) {
 			continue // local midnight just passed: the visits really were yesterday
 		}
 		var res struct {
-			TodayFlights  int `json:"today_flights"`
-			HourFlights   int `json:"hour_flights"`
-			TodayAircraft int `json:"today_aircraft"`
+			TodayAircraft int `json:"aircraft_today"`
 		}
-		getJSON(t, r, "/api/stats/seen/recent?tz="+tz, &res)
-		if res.HourFlights != 2 || res.TodayFlights != 2 || res.TodayAircraft != 2 {
-			t.Errorf("%s: today %d flights / %d aircraft, past hour %d (want 2 each)", tz, res.TodayFlights, res.TodayAircraft, res.HourFlights)
+		getJSON(t, r, "/api/k4nza/home?tz="+tz, &res)
+		if res.TodayAircraft != 2 {
+			t.Errorf("%s: %d aircraft today (want 2)", tz, res.TodayAircraft)
 		}
 	}
 }
