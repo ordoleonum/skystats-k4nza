@@ -18,6 +18,11 @@ import (
 //     positions, and
 //   - are below a hard ceiling no aircraft near a feeder reaches.
 // The recorded value is the lower of the two readings.
+//
+// The highest altitude works the same way: two readings from consecutive polls
+// that agree (allowing for a steep climb between them), not TIS-B, under a
+// ceiling. MLAT aircraft count here: their altitude is the aircraft's own
+// Mode S reply, only the position is worked out by MLAT.
 
 const (
 	speedMaxPositionAge = 5.0   // s: a position older than this is too stale to check against
@@ -28,6 +33,9 @@ const (
 	speedTrackFraction  = 0.10  // ... or this fraction of the speed, whichever is larger
 	speedCeilingKt      = 800.0 // nothing that passes a feeder flies faster than this
 	speedSampleExpiry   = 2 * time.Minute
+	altAgreeFt          = 1000.0  // two altitude readings may differ by this much ...
+	altClimbFtPerSec    = 100.0   // ... or by a 6000 ft/min climb over the time between them
+	altCeilingFt        = 70000   // above this the reading is garbled
 )
 
 // speedSample is one aircraft's readings from one poll.
@@ -39,6 +47,8 @@ type speedSample struct {
 	gsOK     bool    // gs and position come from the aircraft's own ADS-B
 	iasOK    bool
 	tasOK    bool
+	altBaro  int
+	altOK    bool // alt_baro from the aircraft itself (not TIS-B)
 	seenAt   time.Time
 }
 
@@ -68,6 +78,8 @@ func newSpeedSample(nowEpoch float64, a Aircraft) speedSample {
 	s.gsOK = ownADSB && hasPos && a.Gs > 0 && !fromOtherSource(a, "gs")
 	s.iasOK = ownADSB && a.Ias > 0 && !fromOtherSource(a, "ias")
 	s.tasOK = ownADSB && a.Tas > 0 && !fromOtherSource(a, "tas")
+	s.altBaro = a.AltBaro
+	s.altOK = a.AltBaro > 0 && !strings.HasPrefix(a.Type, "tisb") && !fromOtherSource(a, "alt_baro")
 	return s
 }
 
@@ -110,8 +122,24 @@ func confirmedSpeeds(prev, cur speedSample) (gs float64, ias, tas int) {
 	return gs, ias, tas
 }
 
+// confirmedAltitude returns the barometric altitude both samples back up; 0 means not confirmed.
+func confirmedAltitude(prev, cur speedSample) int {
+	gap := cur.seenAt.Sub(prev.seenAt).Seconds()
+	if !prev.altOK || !cur.altOK || gap > speedMaxGap {
+		return 0
+	}
+	tolerance := math.Max(altAgreeFt, altClimbFtPerSec*gap)
+	low := min(cur.altBaro, prev.altBaro)
+	if math.Abs(float64(cur.altBaro-prev.altBaro)) > tolerance || low > altCeilingFt {
+		return 0
+	}
+	return low
+}
+
 // confirmSpeeds replaces each aircraft's reported speeds with the confirmed
-// ones (0 when not confirmed yet) and remembers this poll's readings.
+// ones (0 when not confirmed yet), sets ConfirmedAltBaro the same way (the
+// reported alt_baro stays as it is for everything else) and remembers this
+// poll's readings.
 func (pg *postgres) confirmSpeeds(nowEpoch float64, aircrafts []Aircraft) {
 	if pg.speedSamples == nil {
 		pg.speedSamples = make(map[string]speedSample)
@@ -121,8 +149,10 @@ func (pg *postgres) confirmSpeeds(nowEpoch float64, aircrafts []Aircraft) {
 		cur := newSpeedSample(nowEpoch, *a)
 		prev, had := pg.speedSamples[a.Hex]
 		a.Gs, a.Ias, a.Tas = 0, 0, 0
+		a.ConfirmedAltBaro = 0
 		if had {
 			a.Gs, a.Ias, a.Tas = confirmedSpeeds(prev, cur)
+			a.ConfirmedAltBaro = confirmedAltitude(prev, cur)
 		}
 		pg.speedSamples[a.Hex] = cur
 	}

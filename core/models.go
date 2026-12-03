@@ -20,6 +20,7 @@ type Aircraft struct {
 	T                   string  `json:"t"`
 	AltBaro             int     `json:"alt_baro"`
 	AltGeom             int     `json:"alt_geom"`
+	ConfirmedAltBaro    int     `json:"-"` // K4NZA: alt_baro backed by two readings, 0 until then (speed_check.go)
 	Gs                  float64 `json:"gs"`
 	Ias                 int     `json:"ias"`
 	Tas                 int     `json:"tas"`

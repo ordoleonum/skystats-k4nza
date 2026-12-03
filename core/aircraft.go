@@ -329,7 +329,7 @@ func insertNewAircrafts(pg *postgres, nowEpoch float64, existingAircrafts map[st
 				aircraft.Type,
 				aircraft.R,
 				aircraft.T,
-				aircraft.AltBaro,
+				aircraft.ConfirmedAltBaro,
 				aircraft.AltGeom,
 				aircraft.Gs,
 				aircraft.Ias,
@@ -443,8 +443,9 @@ func updateExistingAircrafts(pg *postgres, nowEpoch float64, aircrafts []Aircraf
 		}
 
 		// Update barometric altitude & geometric altitudes if higher than already stored
-		if existingAircraft.AltBaro < aircraft.AltBaro {
-			existingAircraft.AltBaro = aircraft.AltBaro
+		// (the barometric one only from readings that check out, speed_check.go)
+		if existingAircraft.AltBaro < aircraft.ConfirmedAltBaro {
+			existingAircraft.AltBaro = aircraft.ConfirmedAltBaro
 			significantChange = true
 		}
 		if existingAircraft.AltGeom < aircraft.AltGeom {

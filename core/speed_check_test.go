@@ -129,3 +129,85 @@ func TestDistanceNm(t *testing.T) {
 		t.Fatalf("want ~60 nm, got %v", d)
 	}
 }
+
+func alt(t float64, ft int) Aircraft {
+	a := plane(t, 450, 450)
+	a.AltBaro = ft
+	return a
+}
+
+func checkAlt(prevA, curA Aircraft, prevT, curT float64) int {
+	base := time.Unix(1794355616, 0)
+	prev := newSpeedSample(1794355616+prevT, prevA)
+	prev.seenAt = base.Add(time.Duration(prevT) * time.Second)
+	cur := newSpeedSample(1794355616+curT, curA)
+	cur.seenAt = base.Add(time.Duration(curT) * time.Second)
+	return confirmedAltitude(prev, cur)
+}
+
+func TestAltitudeTwoAgreeingReadings(t *testing.T) {
+	if got := checkAlt(alt(0, 37025), alt(5, 37000), 0, 5); got != 37000 {
+		t.Fatalf("level flight: want the lower 37000, got %d", got)
+	}
+	// a steep climb over 30 s still counts (3000 ft apart)
+	if got := checkAlt(alt(0, 12000), alt(30, 15000), 0, 30); got != 12000 {
+		t.Fatalf("climb: want 12000, got %d", got)
+	}
+}
+
+func TestAltitudeSpikeIgnored(t *testing.T) {
+	// one garbled reading between two good ones never becomes the record
+	if got := checkAlt(alt(0, 37000), alt(5, 98000), 0, 5); got != 0 {
+		t.Fatalf("spike accepted: %d", got)
+	}
+	if got := checkAlt(alt(5, 98000), alt(10, 37000), 5, 10); got != 0 {
+		t.Fatalf("spike accepted on the way down: %d", got)
+	}
+	// the same bad value twice is still above the ceiling
+	if got := checkAlt(alt(0, 98000), alt(5, 98000), 0, 5); got != 0 {
+		t.Fatalf("value over the ceiling accepted: %d", got)
+	}
+}
+
+func TestAltitudeSources(t *testing.T) {
+	tisb := alt(5, 37000)
+	tisb.Type = "tisb_icao"
+	if got := checkAlt(alt(0, 37000), tisb, 0, 5); got != 0 {
+		t.Fatalf("TIS-B altitude accepted: %d", got)
+	}
+	// MLAT aircraft report their own altitude (Mode S): it counts
+	m1, m2 := alt(0, 31000), alt(5, 31000)
+	m1.Type, m2.Type = "mlat", "mlat"
+	m1.Mlat, m2.Mlat = []any{"lat", "lon", "gs"}, []any{"lat", "lon", "gs"}
+	if got := checkAlt(m1, m2, 0, 5); got != 31000 {
+		t.Fatalf("MLAT aircraft altitude: want 31000, got %d", got)
+	}
+	// unless the altitude itself is marked as worked out by another source
+	m2.Mlat = []any{"alt_baro"}
+	if got := checkAlt(m1, m2, 0, 5); got != 0 {
+		t.Fatalf("altitude from another source accepted: %d", got)
+	}
+	// on the ground / no altitude
+	if got := checkAlt(alt(0, 0), alt(5, 0), 0, 5); got != 0 {
+		t.Fatalf("no altitude: got %d", got)
+	}
+	// too far apart in time
+	if got := checkAlt(alt(0, 20000), alt(60, 20000), 0, 60); got != 0 {
+		t.Fatalf("readings a minute apart accepted: %d", got)
+	}
+}
+
+func TestConfirmAltitudeNeedsTwoPolls(t *testing.T) {
+	pg := &postgres{}
+	now := 1794355616.0
+	first := []Aircraft{alt(0, 35000)}
+	pg.confirmSpeeds(now, first)
+	if first[0].ConfirmedAltBaro != 0 || first[0].AltBaro != 35000 {
+		t.Fatalf("first poll: confirmed %d (want 0), reported %d (kept)", first[0].ConfirmedAltBaro, first[0].AltBaro)
+	}
+	second := []Aircraft{alt(5, 35100)}
+	pg.confirmSpeeds(now+5, second)
+	if second[0].ConfirmedAltBaro != 35000 {
+		t.Fatalf("second poll: want 35000, got %d", second[0].ConfirmedAltBaro)
+	}
+}
