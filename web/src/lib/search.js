@@ -1,29 +1,32 @@
-// Opens the Search tab and searches for the given text (e.g. a registration
-// clicked in Interesting Aircraft or Record Holders). App.svelte switches the
-// tab; TabSearch.svelte runs the search.
-export function searchFor(text) {
-    const q = String(text || '').trim();
-    if (!q) return;
-    window.dispatchEvent(new CustomEvent('skystats-search-for', { detail: q }));
-}
-
-// Same search, but in a new browser tab (?q=, keeping the light/dark theme),
-// so the page the user clicked from stays where it was.
-export function searchInNewTab(text) {
-    const q = String(text || '').trim();
-    if (!q) return;
+// Links from one SkyStats view to another (a registration, a type, a group
+// card header, "All interesting aircraft") open in a NEW browser tab, so the
+// page the user clicked from keeps its place. The new tab keeps the light/dark
+// theme (k4theme). App.svelte reads ?q=, ?group= and ?tab= at start.
+function openInNewTab(params) {
     const url = new URL(window.location.href);
     url.search = '';
     url.hash = '';
-    url.searchParams.set('q', q);
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
     const dark = document.documentElement.getAttribute('data-theme') === 'daylight-dark';
     url.searchParams.set('k4theme', dark ? 'dark' : 'light');
     window.open(url.toString(), '_blank');
 }
 
-// Opens the Search tab listing every aircraft of one interesting group ever
-// seen (group: Mil, Gov, Pol or Civ), e.g. from a group card header.
+// Search the whole history for this text (a registration, hex or type code).
+export function searchFor(text) {
+    const q = String(text || '').trim();
+    if (!q) return;
+    openInNewTab({ q });
+}
+
+// List every aircraft of one interesting group ever seen (Mil, Gov, Pol or Civ).
 export function searchGroup(group) {
     if (!group) return;
-    window.dispatchEvent(new CustomEvent('skystats-search-for', { detail: { group } }));
+    openInNewTab({ group });
+}
+
+// Open one of the SkyStats sections (activity, routes, interesting, records, search).
+export function openSection(tab) {
+    if (!tab) return;
+    openInNewTab({ tab });
 }

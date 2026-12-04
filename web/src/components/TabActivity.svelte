@@ -9,7 +9,7 @@
   import { units } from '../stores/units';
   import { fromNm, distanceLabel } from '../lib/units';
   import { replayUrl } from '../lib/feeder.js';
-  import { searchFor } from '../lib/search.js';
+  import { searchFor, openSection } from '../lib/search.js';
   import { wikiTypePhoto } from '../lib/photos.js';
 
   export let active = true;
@@ -199,7 +199,7 @@
 
   function openInteresting(e) {
     e.preventDefault();
-    window.dispatchEvent(new CustomEvent('skystats-open-tab', { detail: 'interesting-stat' }));
+    openSection('interesting');
   }
   function title(v) {
     return v.model || v.type || v.registration || v.hex.toUpperCase();
@@ -287,7 +287,7 @@
           {#each types as t}
             <div class="rep-bar-row" role="listitem">
               <span class="rep-bar-name">
-                <button type="button" class="rep-type dl-mono" title="Search for {t.code}" on:click={() => searchFor(t.code)}>{t.code}</button>
+                <button type="button" class="rep-type dl-mono" title="Search for {t.code} (opens a new tab)" on:click={() => searchFor(t.code)}>{t.code}</button>
                 {#if t.name}<span class="rep-type-name">{t.name}</span>{/if}
               </span>
               <span class="rep-bar-track"><span class="rep-bar" style="width: {Math.max(2, Math.round(t.aircraft / typeMax * 100))}%"></span></span>
@@ -359,7 +359,7 @@
             </div>
             <div class="rep-visitor-body">
               <span class="dl-tag dl-tag-{v.group}">{GROUPS[v.group] || v.group}</span>
-              <button type="button" class="rep-visitor-title" title="Search for this aircraft" on:click={() => searchFor(v.registration || v.hex)}>{title(v)}</button>
+              <button type="button" class="rep-visitor-title" title="Search for this aircraft (opens a new tab)" on:click={() => searchFor(v.registration || v.hex)}>{title(v)}</button>
               <div class="dl-note rep-visitor-sub">{sub(v)}</div>
               {#if replayUrl(v.hex, v.replay_utc)}
                 <a class="dl-link rep-replay" href={replayUrl(v.hex, v.replay_utc)} target="_blank" rel="noopener"

@@ -232,7 +232,7 @@
                     {@const w = words(e, d.date)}
                     <li>
                       <button type="button" class="ne-row" class:ne-link={e.aircraft && e.aircraft.hex} on:click={() => open(e)}
-                        title={e.aircraft && e.aircraft.hex ? `Search for ${who(e.aircraft)}` : ''}>
+                        title={e.aircraft && e.aircraft.hex ? `Search for ${who(e.aircraft)} (opens a new tab)` : ''}>
                         <span class="ne-tag ne-{KINDS[e.kind][1]}">{KINDS[e.kind][0]}</span>
                         <span class="ne-text">
                           <span class="ne-what">{w.what}</span>

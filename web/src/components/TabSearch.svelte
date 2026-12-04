@@ -302,23 +302,8 @@
         loadRecentInteresting();
         const focus = () => setTimeout(() => inputEl?.focus(), 50);
         window.addEventListener('skystats-open-search', focus);
-        // a registration clicked in Interesting Aircraft / Record Holders:
-        // search the whole history for it
-        // or a group card header: list the whole group
-        const searchFor = (e) => {
-            days = '0';
-            if (e.detail && e.detail.group) {
-                group = e.detail.group;
-            } else {
-                group = '';
-                query = e.detail;
-            }
-            runSearch();
-        };
-        window.addEventListener('skystats-search-for', searchFor);
         return () => {
             window.removeEventListener('skystats-open-search', focus);
-            window.removeEventListener('skystats-search-for', searchFor);
         };
     });
 </script>
