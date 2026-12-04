@@ -64,10 +64,6 @@
       window.dispatchEvent(new Event('skystats-open-search'));
   }
 
-  // a registration clicked in another tab (lib/search.js); TabSearch runs the search
-  window.addEventListener('skystats-search-for', () => setActiveTab('search'));
-  // "All interesting aircraft" on the Activity tab
-  window.addEventListener('skystats-open-tab', (e) => setActiveTab(e.detail));
 
   // "k4nza build -34", as in the feeder's top bar: the K4NZA release number only
   $: release = ($feederInfo.feeder_version.match(/-(\d+)\s*$/) || [])[1];

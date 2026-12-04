@@ -2,7 +2,7 @@
     import { onMount } from 'svelte'
     import { fmtStationDay, fmtStationTime } from '../lib/stationTz.js';
     import { settings, refreshInterestingData } from '../stores/settings';
-    import { searchInNewTab, searchGroup } from '../lib/search';
+    import { searchFor, searchGroup } from '../lib/search';
 
     export let endpoint;
     export let title;
@@ -89,7 +89,7 @@
                 {/if}
                 {#if group}
                     <h2 class="text-2xl font-extralight tracking-wider">
-                        <button type="button" class="link link-hover text-left" title="Search your history for every aircraft in this group" on:click={() => searchGroup(group)}>{title}</button>
+                        <button type="button" class="link link-hover text-left" title="Search your history for every aircraft in this group (opens a new tab)" on:click={() => searchGroup(group)}>{title}</button>
                     </h2>
                 {:else}
                     <h2 class="text-2xl font-extralight tracking-wider">{title}</h2>
@@ -127,7 +127,7 @@
                             <tr class="hover:bg-base-300 cursor-pointer" on:click={() => showAircraftModal(aircraft)}>
                                 <td class="font-mono whitespace-nowrap">
                                     {#if aircraft.registration}
-                                        <button type="button" class="link link-hover text-primary font-mono" title="Search your history for {aircraft.registration} (opens a new tab)" on:click|stopPropagation={() => searchInNewTab(aircraft.registration)}>{aircraft.registration}</button>
+                                        <button type="button" class="link link-hover text-primary font-mono" title="Search your history for {aircraft.registration} (opens a new tab)" on:click|stopPropagation={() => searchFor(aircraft.registration)}>{aircraft.registration}</button>
                                     {:else}-{/if}
                                 </td>
                                 <td>{aircraft.operator || '–'}</td>

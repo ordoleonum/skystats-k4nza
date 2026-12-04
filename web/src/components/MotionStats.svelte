@@ -80,7 +80,7 @@
                                 {#each columns as column}
                                     <td class={column.class || ''}>
                                         {#if column.field === 'registration' && aircraft.registration}
-                                            <button type="button" class="link link-hover text-accent font-mono" title="Search your history for {aircraft.registration}" on:click={() => searchFor(aircraft.registration)}>{aircraft.registration}</button>
+                                            <button type="button" class="link link-hover text-accent font-mono" title="Search your history for {aircraft.registration} (opens a new tab)" on:click={() => searchFor(aircraft.registration)}>{aircraft.registration}</button>
                                         {:else if column.formatter}
                                             {@html column.formatter(aircraft[column.field])}
                                         {:else}
