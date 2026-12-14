@@ -33,7 +33,6 @@
 
   // narrow windows: the menu slides in from the left, like the feeder's
   let menuOpen = false;
-  let sideEl;
   function closeMenuKey(e) {
     if (menuOpen && e.key === 'Escape') menuOpen = false;
   }
@@ -115,7 +114,7 @@
 </header>
 
 {#if menuOpen}<button type="button" class="dl-backdrop" aria-label="Close menu" on:click={() => (menuOpen = false)}></button>{/if}
-<aside id="dl-side" class="dl-side" class:dl-side-open={menuOpen} aria-label="Main menu" bind:this={sideEl}>
+<aside id="dl-side" class="dl-side" class:dl-side-open={menuOpen} aria-label="Main menu">
   <a class="dl-brand dl-brand-side" href={feederBase()} title="{stationName} - feeder home">
     <span class="dl-brand-icon" aria-hidden="true">{@html RADAR}</span>
     <span class="dl-brand-text"><span class="dl-brand-name">{stationName}</span><span class="dl-brand-sub">k4nza build{#if release} <b>-{release}</b>{/if}</span></span>
@@ -226,10 +225,11 @@
     background: var(--dl-surface);
     border-right: 1px solid var(--dl-line);
     transform: translateX(-105%);
-    transition: transform 0.2s ease;
+    visibility: hidden; /* closed: out of the keyboard's way too */
+    transition: transform 0.2s ease, visibility 0.2s;
     box-shadow: 8px 0 24px rgba(0, 0, 0, 0.2);
   }
-  .dl-side-open { transform: none; }
+  .dl-side-open { transform: none; visibility: visible; }
   .dl-backdrop { position: fixed; inset: var(--dl-top-h) 0 0 0; z-index: 44; border: 0; background: rgba(2, 6, 23, 0.5); }
   .dl-brand-side { display: none; }
   .dl-side-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 10px 8px; scrollbar-width: thin; }
@@ -299,7 +299,7 @@
     :global(body) { padding-left: var(--dl-side-w); }
     .dl-top { justify-content: flex-end; background: var(--dl-bg); border-bottom: 0; padding: 0 24px; }
     .dl-top .dl-menu-btn, .dl-brand-top, .dl-top-spacer, .dl-backdrop { display: none; }
-    .dl-side { top: 0; width: var(--dl-side-w); transform: none; transition: none; box-shadow: none; z-index: 45; }
+    .dl-side { top: 0; width: var(--dl-side-w); transform: none; visibility: visible; transition: none; box-shadow: none; z-index: 45; }
     .dl-brand-side { display: flex; flex: none; padding: 16px 16px 6px; }
     .dl-brand-side .dl-brand-icon { width: 44px; height: 44px; border-radius: 13px; }
     .dl-brand-side .dl-brand-icon :global(svg) { width: 28px; height: 28px; }
