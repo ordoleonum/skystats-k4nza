@@ -1,5 +1,5 @@
-// Links back to the feeder that SkyStats runs on: its home page, and the live
-// map's replay of a past visit.
+// Links back to the feeder that SkyStats runs on (its pages, and the live
+// map's replay of a past visit) and the feeder's status card.
 import { writable } from 'svelte/store';
 
 // the feeder's setup app answers on the standard port of the same host
@@ -24,29 +24,23 @@ export function replayUrl(hex, start) {
     return `${feederBase()}map/?replay=${stamp}&icao=${encodeURIComponent(String(hex).toLowerCase())}&k4theme=${currentTheme()}`;
 }
 
-// The Feeder button: SkyStats is opened in its own tab from the feeder, so
-// closing the tab lands back there. When the browser won't close it, go back,
-// or open the feeder in this tab.
-export function backToFeeder(e) {
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return; // new tab / window: follow the link
-    e.preventDefault();
-    let opener = null;
-    try { opener = window.opener && !window.opener.closed ? window.opener : null; } catch (err) { /* cross-origin */ }
-    if (opener || history.length <= 1) {
-        if (opener) {
-            try { opener.focus(); } catch (err) { /* not allowed: closing still returns to it */ }
-        }
-        window.close();
-    } else if (history.length > 1 && document.referrer.startsWith(feederBase())) {
-        history.back();
-        return;
-    }
-    setTimeout(() => { if (!window.closed) window.location.href = feederBase(); }, 300);
-}
-
-// station name and feeder version for the header (from the feeder's settings)
+// station name and feeder version for the name block (from the feeder's settings)
 export const feederInfo = writable({ station_name: '', feeder_version: '' });
 fetch('api/config')
     .then((r) => (r.ok ? r.json() : {}))
     .then((c) => feederInfo.set({ station_name: c.station_name || '', feeder_version: c.feeder_version || '' }))
     .catch(() => {});
+
+// the feeder's status card (reception, storage, power, updates), the same one
+// its own menu shows. The feeder answers this page across the port; with the
+// feeder's login on, the browser sends that login along. No answer: no card.
+export const feederStatus = writable(null);
+function refreshStatus() {
+    if (document.hidden) return;
+    fetch(`${feederBase()}api/k4nza/status`, { credentials: 'include', signal: AbortSignal.timeout(15000) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((s) => { if (s && s.headline) feederStatus.set(s); })
+        .catch(() => {});
+}
+refreshStatus();
+setInterval(refreshStatus, 60000);
