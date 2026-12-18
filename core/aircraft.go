@@ -20,14 +20,47 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// K4NZA: at boot SkyStats is often up before ultrafeeder, and a fetch every
+// 5 s used to log an error each time. Log the first failure, then at most
+// once a minute with a count, and say when the data comes back.
+type fetchFailureLog struct {
+	count      int
+	lastLogged time.Time
+}
+
+var fetchFailures fetchFailureLog
+
+const fetchFailureLogEvery = time.Minute
+
+func (f *fetchFailureLog) failed(err error) {
+	f.count++
+	if f.count == 1 {
+		log.Error().Err(err).Msg("Unable to fetch data from feeder aircraft.json")
+		f.lastLogged = time.Now()
+		return
+	}
+	if time.Since(f.lastLogged) >= fetchFailureLogEvery {
+		log.Error().Err(err).Msgf("Still unable to fetch data from feeder aircraft.json (%d failed tries so far)", f.count)
+		f.lastLogged = time.Now()
+	}
+}
+
+func (f *fetchFailureLog) ok() {
+	if f.count > 0 {
+		log.Info().Msgf("Fetching feeder aircraft.json again after %d failed tries", f.count)
+	}
+	f.count = 0
+}
+
 func updateAircraftDatabase(pg *postgres) {
 
 	responseData, err := Fetch()
 
 	if err != nil {
-		log.Error().Err(err).Msg("Unable to fetch data from feeder aircraft.json")
+		fetchFailures.failed(err)
 		return
 	}
+	fetchFailures.ok()
 
 	response, err := parseAircraftJSON(responseData)
 	if err != nil {
