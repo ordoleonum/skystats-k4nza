@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -38,8 +39,55 @@ func compass(deg float64) string {
 	return points[int(math.Floor(d/22.5+0.5))%16]
 }
 
+// The feeder's Home page asks for this every 20 s per open tab, and the
+// answer barely moves in that time, so each answer (per time zone and view)
+// is kept for homeCacheTTL. Requests that arrive while an answer is being
+// worked out wait for it instead of running the same queries again.
+const homeCacheTTL = 30 * time.Second
+
+type homeCacheEntry struct {
+	mu      sync.Mutex
+	at      time.Time
+	status  int
+	payload gin.H
+}
+
+var homeCache sync.Map // "tz|days" -> *homeCacheEntry
+
+// resetHomeCache forgets every kept Home answer (tests).
+func resetHomeCache() {
+	homeCache.Range(func(k, _ any) bool {
+		homeCache.Delete(k)
+		return true
+	})
+}
+
 func (s *APIServer) k4nzaHome(c *gin.Context) {
 	tz := s.getTimezone(c)
+	days := c.Query("days")
+	if days != "7" && days != "30" {
+		days = ""
+	}
+	v, _ := homeCache.LoadOrStore(tz+"|"+days, &homeCacheEntry{})
+	e := v.(*homeCacheEntry)
+	e.mu.Lock()
+	if e.payload == nil || time.Since(e.at) >= homeCacheTTL {
+		status, payload := s.homeSummary(tz, days)
+		if status == http.StatusOK {
+			e.status, e.payload, e.at = status, payload, time.Now()
+		} else {
+			// errors are not kept: the next request tries again
+			e.mu.Unlock()
+			c.JSON(status, payload)
+			return
+		}
+	}
+	status, payload := e.status, e.payload
+	e.mu.Unlock()
+	c.JSON(status, payload)
+}
+
+func (s *APIServer) homeSummary(tz, days string) (int, gin.H) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	out := gin.H{}
@@ -51,18 +99,16 @@ func (s *APIServer) k4nzaHome(c *gin.Context) {
 
 	// the hour-by-hour card's Week / Month views: different aircraft per local
 	// day for the last 7 or 30 days (today included), and nothing else
-	if d := c.Query("days"); d == "7" || d == "30" {
+	if days != "" {
 		n := 7
-		if d == "30" {
+		if days == "30" {
 			n = 30
 		}
 		daily, err := s.homeDaily(ctx, tz, loc, n)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
+			return http.StatusInternalServerError, gin.H{"error": err.Error()}
 		}
-		c.JSON(http.StatusOK, gin.H{"daily": daily})
-		return
+		return http.StatusOK, gin.H{"daily": daily}
 	}
 
 	// aircraft per local hour today
@@ -73,8 +119,7 @@ func (s *APIServer) k4nzaHome(c *gin.Context) {
 		WHERE first_seen >= DATE_TRUNC('day', NOW(), $1)
 		GROUP BY 1`, tz)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
+		return http.StatusInternalServerError, gin.H{"error": err.Error()}
 	}
 	for rows.Next() {
 		var h int
@@ -168,7 +213,7 @@ func (s *APIServer) k4nzaHome(c *gin.Context) {
 	// today's notable events, as logged by the once-a-minute job
 	out["firsts"] = s.todayEvents(ctx, rare.Type)
 
-	c.JSON(http.StatusOK, out)
+	return http.StatusOK, out
 }
 
 type homeDay struct {

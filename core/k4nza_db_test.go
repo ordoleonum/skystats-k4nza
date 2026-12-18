@@ -110,6 +110,8 @@ func testRouter(pg *postgres) *gin.Engine {
 
 func getJSON(t *testing.T, r *gin.Engine, url string, out any) int {
 	t.Helper()
+	// each check here wants a fresh answer, not one kept from a moment ago
+	resetHomeCache()
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
 	if out != nil && w.Code == http.StatusOK {
@@ -702,6 +704,42 @@ func TestK4nzaHomeDaily(t *testing.T) {
 	}
 	if code := getJSON(t, r, "/api/k4nza/home?tz=UTC&days=30", &res); code != 200 || len(res.Daily) != 30 {
 		t.Errorf("30 days: HTTP %d, %d days", code, len(res.Daily))
+	}
+}
+
+func TestK4nzaHomeIsCached(t *testing.T) {
+	now := time.Now().UTC()
+	if now.Hour() == 0 && now.Minute() < 10 {
+		t.Skip("too close to midnight UTC")
+	}
+	pg := testPG(t)
+	r := testRouter(pg)
+	today := func() int64 {
+		var res struct {
+			Today int64 `json:"aircraft_today"`
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest("GET", "/api/k4nza/home?tz=UTC", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("HTTP %d", w.Code)
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+			t.Fatal(err)
+		}
+		return res.Today
+	}
+	resetHomeCache()
+	insertVisit(t, pg, testVisit{hex: "c00001", first: now.Add(-3 * time.Minute), rDstNm: 20})
+	if n := today(); n != 1 {
+		t.Fatalf("first answer %d aircraft, want 1", n)
+	}
+	insertVisit(t, pg, testVisit{hex: "c00002", first: now.Add(-2 * time.Minute), rDstNm: 20})
+	if n := today(); n != 1 {
+		t.Errorf("second answer within %s: %d aircraft, want the kept 1", homeCacheTTL, n)
+	}
+	resetHomeCache()
+	if n := today(); n != 2 {
+		t.Errorf("after the cache is cleared: %d aircraft, want 2", n)
 	}
 }
 
