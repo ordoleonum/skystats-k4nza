@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -148,6 +151,29 @@ func checkRouteExists(pg *postgres, aircraftToProcess []Aircraft) (existing []Ai
 
 }
 
+// K4NZA: where routes come from. ROUTE_API_URL can name one or more routeset
+// services (comma separated), tried in order until one answers. The default
+// is adsb.im with adsb.lol behind it; both speak the same routeset format
+// (tar1090 lists them as alternatives). Always https: on plain http a
+// redirect to https turns the POST into a GET and the lookup fails quietly.
+const defaultRouteAPIURLs = "https://adsb.im/api/0/routeset,https://api.adsb.lol/api/0/routeset"
+
+func routeAPIURLs() []string {
+	v := strings.TrimSpace(os.Getenv("ROUTE_API_URL"))
+	if v == "" {
+		v = defaultRouteAPIURLs
+	}
+	var urls []string
+	for _, u := range strings.Split(v, ",") {
+		if u = strings.TrimSpace(u); u != "" {
+			urls = append(urls, u)
+		}
+	}
+	return urls
+}
+
+var routeHTTPClient = &http.Client{Timeout: 10 * time.Second}
+
 func getRoutes(aircrafts []Aircraft) ([]RouteInfo, error) {
 
 	requestBodyData := buildRouteApiRequestBody(aircrafts)
@@ -157,9 +183,23 @@ func getRoutes(aircrafts []Aircraft) ([]RouteInfo, error) {
 		return nil, err
 	}
 
-	url := "http://adsb.im/api/0/routeset"
+	var errs []error
+	for _, url := range routeAPIURLs() {
+		routes, err := postRouteset(url, requestBodyJson)
+		if err == nil {
+			return routes, nil
+		}
+		errs = append(errs, fmt.Errorf("%s: %w", url, err))
+	}
+	if len(errs) == 0 {
+		return nil, errors.New("no route API configured")
+	}
+	return nil, errors.Join(errs...)
+}
 
-	req, err := http.NewRequest("POST", url, bytes.NewReader(requestBodyJson))
+func postRouteset(url string, body []byte) ([]RouteInfo, error) {
+
+	req, err := http.NewRequest("POST", url, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -168,23 +208,22 @@ func getRoutes(aircrafts []Aircraft) ([]RouteInfo, error) {
 	req.Header.Set("User-Agent", fmt.Sprintf("Skystats/%s", version))
 	req.Header.Set("Accept", "application/json")
 
-	client := &http.Client{
-		Timeout: 5 * time.Second,
-	}
-
-	resp, err := client.Do(req)
+	resp, err := routeHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
 		return nil, err
 	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
 
 	var routes []RouteInfo
-	err = json.Unmarshal(body, &routes)
+	err = json.Unmarshal(respBody, &routes)
 	if err != nil {
 		return nil, err
 	}
